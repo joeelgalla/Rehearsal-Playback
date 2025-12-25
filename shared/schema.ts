@@ -1,18 +1,55 @@
-import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+// Script event types
+export type ScriptEventType = 
+  | 'act'
+  | 'scene'
+  | 'song_header'
+  | 'song_lyric'
+  | 'stage_direction'
+  | 'dialogue';
+
+// Base script event
+export interface ScriptEvent {
+  id: string;
+  type: ScriptEventType;
+  content: string;
+  speaker?: string;
+  voiceId?: string;
+  isInSong: boolean;
+  canSpeak: boolean; // true only for dialogue outside songs
+}
+
+// Parsed script structure
+export interface ParsedScript {
+  title: string;
+  events: ScriptEvent[];
+}
+
+// TTS request/response
+export const ttsRequestSchema = z.object({
+  voiceId: z.string(),
+  text: z.string(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
-});
+export type TTSRequest = z.infer<typeof ttsRequestSchema>;
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
+export interface TTSResponse {
+  audioUrl: string;
+  cached: boolean;
+}
+
+// Playback state
+export type PlaybackStatus = 'stopped' | 'playing' | 'paused';
+
+export interface PlaybackState {
+  status: PlaybackStatus;
+  currentEventIndex: number;
+  isLoading: boolean;
+  error: string | null;
+}
+
+// Cast mapping
+export interface CastMapping {
+  [characterName: string]: string; // character name -> voice ID
+}
