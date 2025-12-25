@@ -64,6 +64,9 @@ function extractSongTitle(line: string): string {
   return title;
 }
 
+// Narrator voice ID for non-dialogue elements (acts, scenes, songs, stage directions)
+const NARRATOR_VOICE_ID = 'qxePw1S1QmBgjlU3GIy5';
+
 export function parseScript(): ParsedScript {
   const scriptPath = path.join(process.cwd(), 'script.md');
   const scriptContent = fs.readFileSync(scriptPath, 'utf-8');
@@ -110,8 +113,10 @@ export function parseScript(): ParsedScript {
         id: `event-${eventId++}`,
         type: 'song_header',
         content: `SONG: ${songTitle}`,
+        speaker: 'Narrator',
+        voiceId: NARRATOR_VOICE_ID,
         isInSong: true,
-        canSpeak: false,
+        canSpeak: true,
       });
       continue;
     }
@@ -125,8 +130,10 @@ export function parseScript(): ParsedScript {
         id: `event-${eventId++}`,
         type: 'act',
         content: actContent,
+        speaker: 'Narrator',
+        voiceId: NARRATOR_VOICE_ID,
         isInSong: false,
-        canSpeak: false,
+        canSpeak: true,
       });
       continue;
     }
@@ -140,8 +147,10 @@ export function parseScript(): ParsedScript {
         id: `event-${eventId++}`,
         type: 'scene',
         content: sceneContent,
+        speaker: 'Narrator',
+        voiceId: NARRATOR_VOICE_ID,
         isInSong: false,
-        canSpeak: false,
+        canSpeak: true,
       });
       continue;
     }
@@ -191,8 +200,10 @@ export function parseScript(): ParsedScript {
           id: `event-${eventId++}`,
           type: 'stage_direction',
           content: directionContent,
+          speaker: 'Narrator',
+          voiceId: NARRATOR_VOICE_ID,
           isInSong,
-          canSpeak: false,
+          canSpeak: true,
         });
       }
       continue;
