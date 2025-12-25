@@ -1,0 +1,52 @@
+Build a simple rehearsal playback web app for a single musical script.
+
+High-level goal:
+- Read a local Markdown script (script.md).
+- Parse it into a sequence of events the UI can display.
+- Use ElevenLabs TTS only for spoken dialogue.
+- Do NOT generate TTS audio for sung lyrics in SONG sections.
+
+Inputs:
+- ./script.md (the script)
+- ./cast.json (character name -> ElevenLabs voice_id mapping)
+
+Environment:
+- ELEVENLABS_API_KEY
+- DEFAULT_VOICE_ID (fallback if character not found in cast.json)
+
+Parsing expectations (keep it practical, don’t over-engineer):
+- Spoken dialogue is any line that starts with “CharacterName:” (everything after the colon is spoken).
+- If a speaker’s dialogue continues on the next line without a new “CharacterName:”, treat it as the same speaker continuing (as long as it’s not a heading).
+- Italicized lines (surrounded by *...*) are stage directions and should be displayed but not spoken.
+- Markdown headings are used for structure:
+  - # Act
+  - ## Scene
+  - ### SONG: ... indicates a song section
+- Song rule (critical):
+  - Anything that is part of a SONG section should be displayed in the UI but skipped for TTS playback.
+  - It’s okay to optionally play a short non-lyric marker like “Song begins: <title>” (Narrator voice or default), but never TTS the actual lyrics.
+
+Voices:
+- Never “choose” voices with AI.
+- Always use cast.json voice IDs for characters.
+- If no match, use DEFAULT_VOICE_ID.
+- Keep the matching reasonably forgiving (e.g., trimming whitespace); avoid changing the script text.
+
+ElevenLabs:
+- Provide a backend endpoint that converts {voice_id, text} into MP3 audio using ElevenLabs.
+- Add caching so repeated lines don’t re-generate audio.
+
+Frontend:
+- Show the parsed script in a readable list (acts/scenes/songs/stage directions/dialogue).
+- Playback controls: Play / Pause / Stop, plus “play from here” when clicking a dialogue line.
+- Highlight the currently playing line.
+- Playback should naturally skip non-spoken events and skipped song lyrics.
+
+Reliability constraints:
+- Handle long dialogue by chunking reasonably (don’t fail on long lines).
+- Graceful error handling (show error in UI if TTS fails).
+- Do not rewrite the script content or invent missing lines—only parse what’s in script.md.
+
+Deliver:
+- Working Replit project.
+- README explaining setup (where to place files, env vars, how to run).
