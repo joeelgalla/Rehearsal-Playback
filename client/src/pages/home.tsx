@@ -94,13 +94,19 @@ export default function Home() {
     setIsLoadingAudio(true);
     setAudioError(null);
     
+    // Prepend delivery hint in brackets for backend to parse emotion settings
+    const deliveryHint = deliveryHints[event.id];
+    const textWithHint = deliveryHint 
+      ? `[${deliveryHint}] ${event.content}` 
+      : event.content;
+    
     try {
       const response = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voiceId: event.voiceId,
-          text: event.content,
+          text: textWithHint,
         }),
       });
       
@@ -129,7 +135,7 @@ export default function Home() {
       return false;
     }
     return false;
-  }, [toast]);
+  }, [toast, deliveryHints]);
 
   const playFromIndex = useCallback(async (index: number) => {
     if (!script) return;
