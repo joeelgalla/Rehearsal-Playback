@@ -16,8 +16,12 @@ import {
   Theater,
   Clapperboard,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Pencil,
+  X,
+  Check
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import type { ParsedScript, ScriptEvent, PlaybackStatus } from "@shared/schema";
 
 export default function Home() {
@@ -29,6 +33,9 @@ export default function Home() {
   const [currentEventIndex, setCurrentEventIndex] = useState(-1);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [deliveryHints, setDeliveryHints] = useState<Record<string, string>>({});
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
 
   const { data: script, isLoading, error } = useQuery<ParsedScript>({
     queryKey: ['/api/script'],
@@ -51,11 +58,46 @@ export default function Home() {
     return -1;
   }, [script]);
 
+  const startEditing = useCallback((eventId: string) => {
+    setEditingEventId(eventId);
+    setEditValue(deliveryHints[eventId] || '');
+  }, [deliveryHints]);
+
+  const cancelEditing = useCallback(() => {
+    setEditingEventId(null);
+    setEditValue('');
+  }, []);
+
+  const saveDeliveryHint = useCallback((eventId: string) => {
+    if (editValue.trim()) {
+      setDeliveryHints(prev => ({ ...prev, [eventId]: editValue.trim() }));
+    } else {
+      setDeliveryHints(prev => {
+        const updated = { ...prev };
+        delete updated[eventId];
+        return updated;
+      });
+    }
+    setEditingEventId(null);
+    setEditValue('');
+    toast({
+      title: "Delivery updated",
+      description: editValue.trim() 
+        ? `Added delivery hint: "${editValue.trim()}"` 
+        : "Delivery hint removed",
+    });
+  }, [editValue, toast]);
+
   const playAudioForEvent = useCallback(async (event: ScriptEvent) => {
     if (!event.canSpeak || !event.voiceId) return false;
     
     setIsLoadingAudio(true);
     setAudioError(null);
+    
+    const deliveryHint = deliveryHints[event.id];
+    const textToSpeak = deliveryHint 
+      ? `(${deliveryHint}) ${event.content}` 
+      : event.content;
     
     try {
       const response = await fetch('/api/tts', {
@@ -63,7 +105,7 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voiceId: event.voiceId,
-          text: event.content,
+          text: textToSpeak,
         }),
       });
       
@@ -92,7 +134,7 @@ export default function Home() {
       return false;
     }
     return false;
-  }, [toast]);
+  }, [toast, deliveryHints]);
 
   const playFromIndex = useCallback(async (index: number) => {
     if (!script) return;
@@ -184,6 +226,77 @@ export default function Home() {
     };
   }, []);
 
+  const renderEditControls = (event: ScriptEvent, index: number) => {
+    if (!event.canSpeak) return null;
+    
+    const isEditing = editingEventId === event.id;
+    const hasDeliveryHint = !!deliveryHints[event.id];
+    
+    if (isEditing) {
+      return (
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Input
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            placeholder="e.g. softly, excited"
+            className="w-36 h-8 text-sm"
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') saveDeliveryHint(event.id);
+              if (e.key === 'Escape') cancelEditing();
+            }}
+            data-testid={`input-delivery-${index}`}
+          />
+          <Button 
+            size="icon" 
+            variant="ghost" 
+            onClick={() => saveDeliveryHint(event.id)}
+            data-testid={`button-save-delivery-${index}`}
+          >
+            <Check className="w-4 h-4" />
+          </Button>
+          <Button 
+            size="icon" 
+            variant="ghost" 
+            onClick={cancelEditing}
+            data-testid={`button-cancel-delivery-${index}`}
+          >
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+      );
+    }
+    
+    return (
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={(e) => {
+          e.stopPropagation();
+          startEditing(event.id);
+        }}
+        className={hasDeliveryHint ? 'text-primary' : ''}
+        data-testid={`button-edit-delivery-${index}`}
+      >
+        <Pencil className="w-4 h-4" />
+      </Button>
+    );
+  };
+
+  const renderDeliveryBadge = (event: ScriptEvent, index: number) => {
+    const hasDeliveryHint = !!deliveryHints[event.id];
+    const isEditing = editingEventId === event.id;
+    
+    if (hasDeliveryHint && !isEditing) {
+      return (
+        <Badge variant="secondary" data-testid={`badge-delivery-${index}`}>
+          {deliveryHints[event.id]}
+        </Badge>
+      );
+    }
+    return null;
+  };
+
   const renderEvent = (event: ScriptEvent, index: number) => {
     const isCurrentlyPlaying = index === currentEventIndex && playbackStatus !== 'stopped';
     const isCompleted = currentEventIndex > index && playbackStatus !== 'stopped';
@@ -196,12 +309,21 @@ export default function Home() {
           <div 
             key={event.id}
             ref={(el) => el && eventRefs.current.set(event.id, el)}
-            className={`${baseClasses} border-b-2 border-primary/20 pb-4 mb-8 mt-8 first:mt-0`}
+            className={`${baseClasses} border-b-2 border-primary/20 pb-4 mb-8 mt-8 first:mt-0 ${isCurrentlyPlaying ? 'ring-2 ring-primary rounded-lg p-2' : ''}`}
             data-testid={`event-act-${index}`}
           >
             <div className="flex items-center gap-3">
               <Theater className="w-8 h-8 text-primary" />
-              <h1 className="text-3xl font-bold text-foreground" data-testid={`text-act-${index}`}>{event.content}</h1>
+              <div 
+                className="flex-1 cursor-pointer"
+                onClick={() => event.canSpeak && handlePlayFromHere(index)}
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-3xl font-bold text-foreground" data-testid={`text-act-${index}`}>{event.content}</h1>
+                  {renderDeliveryBadge(event, index)}
+                </div>
+              </div>
+              {renderEditControls(event, index)}
             </div>
           </div>
         );
@@ -211,12 +333,21 @@ export default function Home() {
           <div 
             key={event.id}
             ref={(el) => el && eventRefs.current.set(event.id, el)}
-            className={`${baseClasses} ml-4 mb-6 mt-6`}
+            className={`${baseClasses} ml-4 mb-6 mt-6 ${isCurrentlyPlaying ? 'ring-2 ring-primary rounded-lg p-2' : ''}`}
             data-testid={`event-scene-${index}`}
           >
             <div className="flex items-center gap-2">
               <Clapperboard className="w-6 h-6 text-muted-foreground" />
-              <h2 className="text-2xl font-semibold text-foreground" data-testid={`text-scene-${index}`}>{event.content}</h2>
+              <div 
+                className="flex-1 cursor-pointer"
+                onClick={() => event.canSpeak && handlePlayFromHere(index)}
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-2xl font-semibold text-foreground" data-testid={`text-scene-${index}`}>{event.content}</h2>
+                  {renderDeliveryBadge(event, index)}
+                </div>
+              </div>
+              {renderEditControls(event, index)}
             </div>
           </div>
         );
@@ -226,16 +357,22 @@ export default function Home() {
           <div 
             key={event.id}
             ref={(el) => el && eventRefs.current.set(event.id, el)}
-            className={`${baseClasses} ml-4 my-6`}
+            className={`${baseClasses} ml-4 my-6 ${isCurrentlyPlaying ? 'ring-2 ring-primary rounded-lg' : ''}`}
             data-testid={`event-song-${index}`}
           >
             <Card className="bg-accent/30 border-accent p-4">
               <div className="flex items-center gap-3">
                 <Music className="w-6 h-6 text-primary" />
-                <h3 className="text-xl font-semibold text-foreground" data-testid={`text-song-title-${index}`}>{event.content}</h3>
-                <Badge variant="secondary" className="ml-auto" data-testid={`badge-song-skipped-${index}`}>
-                  Song - Lyrics Skipped
-                </Badge>
+                <div 
+                  className="flex-1 cursor-pointer"
+                  onClick={() => event.canSpeak && handlePlayFromHere(index)}
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-xl font-semibold text-foreground" data-testid={`text-song-title-${index}`}>{event.content}</h3>
+                    {renderDeliveryBadge(event, index)}
+                  </div>
+                </div>
+                {renderEditControls(event, index)}
               </div>
             </Card>
           </div>
@@ -263,11 +400,20 @@ export default function Home() {
           <div 
             key={event.id}
             ref={(el) => el && eventRefs.current.set(event.id, el)}
-            className={`${baseClasses} ml-8 my-3`}
+            className={`${baseClasses} ml-8 my-3 ${isCurrentlyPlaying ? 'ring-2 ring-primary rounded-lg p-1' : ''}`}
             data-testid={`event-direction-${index}`}
           >
-            <div className="border-l-2 border-muted pl-4 py-2">
-              <p className="text-base italic text-muted-foreground" data-testid={`text-direction-${index}`}>{event.content}</p>
+            <div className="border-l-2 border-muted pl-4 py-2 flex items-center gap-2">
+              <div 
+                className="flex-1 cursor-pointer"
+                onClick={() => event.canSpeak && handlePlayFromHere(index)}
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="text-base italic text-muted-foreground" data-testid={`text-direction-${index}`}>{event.content}</p>
+                  {renderDeliveryBadge(event, index)}
+                </div>
+              </div>
+              {renderEditControls(event, index)}
             </div>
           </div>
         );
@@ -281,7 +427,7 @@ export default function Home() {
           >
             <Card 
               className={`
-                p-4 cursor-pointer transition-all duration-200
+                p-4 transition-all duration-200
                 ${isCurrentlyPlaying 
                   ? 'ring-2 ring-primary shadow-lg bg-primary/5' 
                   : isCompleted 
@@ -289,7 +435,6 @@ export default function Home() {
                     : 'hover-elevate'
                 }
               `}
-              onClick={() => event.canSpeak && handlePlayFromHere(index)}
               data-testid={`dialogue-line-${index}`}
             >
               <div className="flex items-start gap-3">
@@ -302,17 +447,22 @@ export default function Home() {
                     <Volume2 className="w-4 h-4 text-primary animate-pulse" />
                   )}
                 </div>
-                <div className="flex-1 min-w-0">
+                <div 
+                  className="flex-1 min-w-0 cursor-pointer"
+                  onClick={() => event.canSpeak && handlePlayFromHere(index)}
+                >
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className="font-semibold text-sm uppercase tracking-wide text-foreground" data-testid={`text-speaker-${index}`}>
                       {event.speaker}
                     </span>
                     {!event.canSpeak && (
-                      <Badge variant="outline" size="sm" data-testid={`badge-in-song-${index}`}>In Song</Badge>
+                      <Badge variant="outline" data-testid={`badge-in-song-${index}`}>In Song</Badge>
                     )}
+                    {renderDeliveryBadge(event, index)}
                   </div>
                   <p className="text-lg leading-relaxed text-foreground" data-testid={`text-dialogue-${index}`}>{event.content}</p>
                 </div>
+                {renderEditControls(event, index)}
               </div>
             </Card>
           </div>
