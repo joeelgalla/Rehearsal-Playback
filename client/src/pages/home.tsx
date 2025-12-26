@@ -94,18 +94,13 @@ export default function Home() {
     setIsLoadingAudio(true);
     setAudioError(null);
     
-    const deliveryHint = deliveryHints[event.id];
-    const textToSpeak = deliveryHint 
-      ? `(${deliveryHint}) ${event.content}` 
-      : event.content;
-    
     try {
       const response = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voiceId: event.voiceId,
-          text: textToSpeak,
+          text: event.content,
         }),
       });
       
@@ -134,7 +129,7 @@ export default function Home() {
       return false;
     }
     return false;
-  }, [toast, deliveryHints]);
+  }, [toast]);
 
   const playFromIndex = useCallback(async (index: number) => {
     if (!script) return;
